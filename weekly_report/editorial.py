@@ -116,12 +116,6 @@ def _extract_entities(text: str) -> list[str]:
             if value:
                 found.append((match.start(), value))
 
-    # Pick up important versioned names that are not covered above.
-    for match in re.finditer(r"\b[A-Z][A-Za-z]+[- ]?\d+(?:\.\d+)?(?:[-A-Za-z0-9.]*)\b", text):
-        value = _normalize_entity(match.group(0))
-        if value and value.lower() not in _CONNECTOR_WORDS:
-            found.append((match.start(), value))
-
     found.sort(key=lambda row: row[0])
 
     entities: list[str] = []
@@ -195,7 +189,14 @@ def _make_headline(text: str, entities: list[str], topic: str, max_chars: int) -
     primary = entities[0] if entities else ""
 
     if "gpt" in lower and "codex" in lower:
-        headline = "GPT 与 Codex 推高编码 Agent 竞争"
+        if "work" in lower and "chatgpt" in lower:
+            headline = "ChatGPT、Work、Codex 到底怎么分工"
+        else:
+            headline = "GPT 与 Codex 推高编码 Agent 竞争"
+    elif "automated eval" in lower:
+        headline = "100 条人工标注，检验自动化 Evals 是否靠谱"
+    elif "token" in lower and ("8.5%" in lower or "65%" in lower):
+        headline = "“原始人式提示词”实测只省 8.5% Token"
     elif "qwen" in lower and any(word in lower for word in ("claude", "opus", "coding", "code")):
         headline = "Qwen 继续冲击闭源模型叙事"
     elif "gemini cli" in lower or ("gemini" in lower and "cli" in lower):
@@ -224,7 +225,7 @@ def _make_headline(text: str, entities: list[str], topic: str, max_chars: int) -
         }[topic]
         headline = f"{primary} {suffix}"
     else:
-        headline = "AI 产品继续向真实工作流靠近"
+        headline = text or "AI 产品继续向真实工作流靠近"
 
     return _clip_text(headline, max_chars)
 
@@ -232,8 +233,28 @@ def _make_headline(text: str, entities: list[str], topic: str, max_chars: int) -
 def _make_body(text: str, entities: list[str], topic: str, max_chars: int) -> str:
     subject = _subject_text(entities)
     signal = _signal_sentence(text)
+    lower = text.lower()
+    specific_body = False
 
-    if topic == "execution":
+    if "automated eval" in lower:
+        specific_body = True
+        body = (
+            "这不是凭感觉聊评测：作者把 100 条由领域专家人工标注的 Agent 轨迹，和自动化评测系统逐条对照。"
+            "真正值得看的是哪些错误机器能抓住、哪些判断仍然离不开人。"
+        )
+    elif "token" in lower and ("8.5%" in lower or "65%" in lower):
+        specific_body = True
+        body = (
+            "宝玉实测了“把提示词压成原始人说话”的省 Token 方法：宣传口径是 65%，实际只有 8.5%。"
+            "更大的成本仍然来自上下文、工具调用和返工。"
+        )
+    elif "chatgpt" in lower and "codex" in lower and "work" in lower:
+        specific_body = True
+        body = (
+            "这篇拆清了三个入口的边界：ChatGPT 偏回答，Work 偏代办，Codex 偏写代码。"
+            "选产品时更该看任务类型、共享额度和价格，而不是把它们都当成同一个聊天框。"
+        )
+    elif topic == "execution":
         body = (
             f"这一周值得关注的是 {subject}：讨论重点已经不只是模型能不能回答，"
             "而是能不能把代码、浏览器、工具和权限串成稳定的执行闭环。"
@@ -260,7 +281,7 @@ def _make_body(text: str, entities: list[str], topic: str, max_chars: int) -> st
             "短期看是工具更新，长期看会影响团队怎么选择模型和工作流。"
         )
 
-    if signal and len(body) + len(signal) <= max_chars:
+    if not specific_body and signal and len(body) + len(signal) <= max_chars:
         body = f"{body}{signal}"
 
     return _clip_sentence(body, max_chars)

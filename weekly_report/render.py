@@ -8,6 +8,13 @@ from urllib.parse import urlparse
 
 from .editorial import build_editorial_item
 from .models import FeedItem
+from .verification import (
+    annotate_cluster,
+    effective_role,
+    effective_taste_score,
+    eligible_for_main,
+    verification_label,
+)
 
 
 KEYWORD_RULES = [
@@ -35,6 +42,9 @@ AI_INCLUDE_KEYWORDS = [
     "hunyuan",
     "mcp",
     "embedding",
+    "eval",
+    "evals",
+    "evaluation",
     "千帆",
     "向量",
     "智能",
@@ -83,6 +93,20 @@ _STOPWORDS = {
     "now",
 }
 
+_COMPANY_PATTERNS = {
+    "openai": ("openai", "gpt", "codex", "sora"),
+    "anthropic": ("anthropic", "claude", "opus", "sonnet", "haiku"),
+    "google": ("google", "gemini", "deepmind"),
+    "alibaba": ("alibaba", "qwen", "通义", "阿里"),
+    "deepseek": ("deepseek",),
+    "moonshot": ("moonshot", "kimi"),
+    "meta": ("meta", "llama"),
+    "microsoft": ("microsoft", "copilot", "微软"),
+    "xai": ("xai", "grok"),
+    "mistral": ("mistral",),
+    "perplexity": ("perplexity",),
+}
+
 
 def score_item(item: FeedItem, source_health_threshold: float) -> float:
     title_lower = item.title.lower()
@@ -91,21 +115,31 @@ def score_item(item: FeedItem, source_health_threshold: float) -> float:
     if item.pinned:
         score += 120
 
-    if item.source_type == "creator":
-        score += 35
-    elif item.source_type == "official":
+    role_bonus = {
+        "builder": 42,
+        "researcher": 28,
+        "official": 24,
+        "specialist_media": 8,
+        "aggregator": -8,
+    }
+    score += role_bonus.get(effective_role(item), 0)
+    score += effective_taste_score(item) * 0.55
+    score += item.verification_score * 0.35
+    score += max(item.source_priority, 0) * 0.2
+
+    if any(_contains_keyword(title_lower, word) for word in AI_INCLUDE_KEYWORDS):
         score += 20
     else:
-        score += 10
-
-    score += max(item.source_priority, 0) * 0.8
+        score -= 12
 
     for words, _ in KEYWORD_RULES:
         if any(word.lower() in title_lower for word in words):
             score += 18
 
     if item.source_health < source_health_threshold:
-        score -= 25
+        score -= 30
+    else:
+        score += min(item.source_health, 1.0) * 8
 
     if item.source_region.lower() in {"cn", "us"}:
         score += 4
@@ -118,7 +152,13 @@ def is_ai_relevant(item: FeedItem) -> bool:
     haystack = f"{item.title} {item.summary}".lower()
     if any(word in haystack for word in AI_EXCLUDE_KEYWORDS):
         return False
-    return any(word in haystack for word in AI_INCLUDE_KEYWORDS) or item.pinned
+    return any(_contains_keyword(haystack, word) for word in AI_INCLUDE_KEYWORDS) or item.pinned
+
+
+def _contains_keyword(haystack: str, keyword: str) -> bool:
+    if keyword == "ai":
+        return re.search(r"(?<![a-z0-9])ai(?![a-z0-9])", haystack) is not None
+    return keyword in haystack
 
 
 def select_items(
@@ -132,19 +172,31 @@ def select_items(
     max_items_per_domain: int = 2,
     source_health_threshold: float = 0.35,
     require_region_balance: bool = True,
+    min_cn_main_ratio: float = 0.25,
+    min_global_main_ratio: float = 0.25,
+    max_items_per_company: int = 2,
+    min_independent_sources: int = 1,
+    allow_firsthand_builder: bool = True,
+    minimum_builder_taste_score: float = 70.0,
+    require_title_signal_for_single_builder: bool = False,
+    allow_official_only: bool = True,
+    allow_unverified_fallback: bool = True,
 ) -> tuple[list[FeedItem], list[FeedItem]]:
     relevant = [item for item in items if is_ai_relevant(item)]
 
     clusters = _cluster_items(relevant)
     representatives: list[FeedItem] = []
     for cluster_id, cluster_items in enumerate(clusters, start=1):
+        cluster_key = f"topic-{cluster_id}"
+        for item in cluster_items:
+            item.cluster_id = cluster_key
+        annotate_cluster(cluster_items)
         ranked_cluster = sorted(
             cluster_items,
             key=lambda x: score_item(x, source_health_threshold),
             reverse=True,
         )
         top = ranked_cluster[0]
-        top.cluster_id = f"topic-{cluster_id}"
         representatives.append(top)
 
     ranked = sorted(
@@ -157,52 +209,95 @@ def select_items(
         main_limit,
         max(0, math.ceil(main_limit * max(main_from_creators_min_ratio, 0.0))),
     )
+    cn_target = 0
+    global_target = 0
+    if require_region_balance:
+        cn_target = min(main_limit, max(1, math.ceil(main_limit * max(min_cn_main_ratio, 0.0))))
+        global_target = min(main_limit, max(1, math.ceil(main_limit * max(min_global_main_ratio, 0.0))))
+    enforce_region_caps = (
+        require_region_balance
+        and main_limit >= 2
+        and cn_target + global_target <= main_limit
+    )
 
     selected: list[FeedItem] = []
     selected_clusters: set[str] = set()
     domain_counts: dict[str, int] = defaultdict(int)
+    company_counts: dict[str, int] = defaultdict(int)
 
-    def can_add(item: FeedItem) -> bool:
+    def can_add(item: FeedItem, *, check_verification: bool = True) -> bool:
         if item.cluster_id in selected_clusters:
             return False
         if require_official_for_main and item.source_type != "official":
             return False
         if domain_counts[_domain(item.link)] >= max_items_per_domain:
             return False
+        if any(company_counts[key] >= max_items_per_company for key in _company_keys(item)):
+            return False
+        if enforce_region_caps:
+            bucket = _region_bucket(item)
+            bucket_limit = main_limit - (global_target if bucket == "cn" else cn_target)
+            if _region_count(selected, bucket) >= bucket_limit:
+                return False
+        if check_verification and not eligible_for_main(
+            item,
+            min_independent_sources=min_independent_sources,
+            allow_firsthand_builder=allow_firsthand_builder,
+            minimum_builder_taste_score=minimum_builder_taste_score,
+            allow_official_only=allow_official_only,
+        ):
+            return False
+        if (
+            check_verification
+            and require_title_signal_for_single_builder
+            and item.verification_status == "firsthand_builder"
+            and not item.pinned
+            and not any(_contains_keyword(item.title.lower(), word) for word in AI_INCLUDE_KEYWORDS)
+        ):
+            return False
         return True
 
-    # Pass 1: ensure creator coverage.
-    for item in ranked:
-        if len(selected) >= main_limit:
-            break
-        if _creator_count(selected) >= creator_target:
-            break
-        if item.source_type != "creator":
-            continue
-        if not can_add(item):
-            continue
+    def add(item: FeedItem) -> None:
         selected.append(item)
         selected_clusters.add(item.cluster_id)
         domain_counts[_domain(item.link)] += 1
+        for key in _company_keys(item):
+            company_counts[key] += 1
 
-    # Pass 2: fill remaining slots from all candidates.
-    for item in ranked:
-        if len(selected) >= main_limit:
-            break
-        if not can_add(item):
-            continue
-        selected.append(item)
-        selected_clusters.add(item.cluster_id)
-        domain_counts[_domain(item.link)] += 1
+    def fill(candidates: list[FeedItem], stop) -> None:
+        for item in candidates:
+            if len(selected) >= main_limit or stop():
+                break
+            if can_add(item):
+                add(item)
 
     if require_region_balance:
-        selected = _enforce_cn_us_balance(
-            selected=selected,
-            ranked=ranked,
-            selected_clusters=selected_clusters,
-            domain_counts=domain_counts,
-            max_items_per_domain=max_items_per_domain,
+        region_ranked = sorted(
+            ranked,
+            key=lambda x: (effective_role(x) == "builder", score_item(x, source_health_threshold)),
+            reverse=True,
         )
+        fill(
+            [item for item in region_ranked if _region_bucket(item) == "cn"],
+            lambda: _region_count(selected, "cn") >= cn_target,
+        )
+        fill(
+            [item for item in region_ranked if _region_bucket(item) == "global"],
+            lambda: _region_count(selected, "global") >= global_target,
+        )
+
+    fill(
+        [item for item in ranked if effective_role(item) == "builder"],
+        lambda: _builder_count(selected) >= creator_target,
+    )
+    fill(ranked, lambda: False)
+
+    if allow_unverified_fallback and len(selected) < main_limit:
+        for item in ranked:
+            if len(selected) >= main_limit:
+                break
+            if can_add(item, check_verification=False):
+                add(item)
 
     # Main list by final score.
     selected = sorted(
@@ -246,6 +341,7 @@ def select_items(
 def render_report(
     *,
     end_date: datetime,
+    window_start: datetime | None = None,
     main_items: list[FeedItem],
     quick_items: list[FeedItem],
     title_prefix: str,
@@ -255,9 +351,15 @@ def render_report(
     max_headline_chars: int = 32,
     max_body_chars: int = 180,
     prevent_verbatim_chars: int = 30,
+    show_evidence: bool = False,
 ) -> str:
     title = f"[{end_date.year}年{end_date.month}月{end_date.day}日 {title_prefix}]"
-    lines: list[str] = [title, ""]
+    lines: list[str] = [title]
+    if window_start is not None:
+        lines.append(
+            f"时间范围：{window_start.strftime('%Y-%m-%d')} 至 {end_date.strftime('%Y-%m-%d')}（含首尾）"
+        )
+    lines.append("")
 
     for idx, item in enumerate(main_items, start=1):
         lines.extend(
@@ -270,6 +372,7 @@ def render_report(
                 max_headline_chars=max_headline_chars,
                 max_body_chars=max_body_chars,
                 prevent_verbatim_chars=prevent_verbatim_chars,
+                show_evidence=show_evidence,
             )
         )
         lines.append("")
@@ -304,6 +407,7 @@ def _render_main_item(
     max_headline_chars: int,
     max_body_chars: int,
     prevent_verbatim_chars: int,
+    show_evidence: bool,
 ) -> list[str]:
     if editorial_mode == "viewpoint":
         editorial = build_editorial_item(
@@ -317,10 +421,15 @@ def _render_main_item(
             f"{idx}）{editorial.headline}",
             editorial.body,
             f"链接：{item.link}",
+            f"日期：{item.date_label}",
         ]
         if show_source:
-            source_type_text = "创作者" if item.source_type == "creator" else ("官方" if item.source_type == "official" else "趋势")
-            lines.append(f"来源：{source_type_text}来源（{item.source_name}）")
+            lines.append(f"来源：{_role_label(item)}（{item.source_name}）")
+        if show_evidence:
+            lines.append(f"核验：{verification_label(item)}")
+            evidence_text = _evidence_text(item)
+            if evidence_text:
+                lines.append(f"证据源：{evidence_text}")
         return lines
 
     local_title = _localize_title(item.title, language)
@@ -337,12 +446,26 @@ def _render_main_item(
         f"为什么重要：{importance}",
         f"产品判断：{product_judgement}",
         f"链接：{item.link}",
+        f"日期：{item.date_label}",
     ]
 
     if show_source:
-        source_type_text = "创作者" if item.source_type == "creator" else ("官方" if item.source_type == "official" else "趋势")
-        lines.append(f"来源：{source_type_text}来源（{item.source_name}）")
+        lines.append(f"来源：{_role_label(item)}（{item.source_name}）")
+    if show_evidence:
+        lines.append(f"核验：{verification_label(item)}")
+        evidence_text = _evidence_text(item)
+        if evidence_text:
+            lines.append(f"证据源：{evidence_text}")
     return lines
+
+
+def _evidence_text(item: FeedItem) -> str:
+    if item.corroboration_count < 2:
+        return ""
+    rows = []
+    for name, link in zip(item.evidence_sources, item.evidence_links):
+        rows.append(f"{name} {link}")
+    return "；".join(rows)
 
 
 def _render_quick_title(
@@ -400,6 +523,12 @@ def _same_topic(item_a: FeedItem, item_b: FeedItem, tokens_a: set[str], tokens_b
     if not tokens_a or not tokens_b:
         return False
 
+    shared_entities = _event_entities(item_a.title).intersection(_event_entities(item_b.title))
+    if len(shared_entities) >= 2:
+        return True
+    if any(any(ch.isdigit() for ch in entity) for entity in shared_entities):
+        return True
+
     intersection = len(tokens_a.intersection(tokens_b))
     union = len(tokens_a.union(tokens_b))
     if union == 0:
@@ -416,6 +545,26 @@ def _title_tokens(title: str) -> set[str]:
     return set(parts)
 
 
+def _event_entities(title: str) -> set[str]:
+    text = title.lower().replace(" ", "")
+    patterns = [
+        r"gpt[-.]?[a-z0-9.]+",
+        r"claude(?:opus|sonnet|haiku)?[a-z0-9.]*",
+        r"gemini(?:cli)?[a-z0-9.]*",
+        r"qwen[a-z0-9.\-+]*",
+        r"deepseek[a-z0-9.\-]*",
+        r"kimi[a-z0-9.\-]*",
+        r"llama[a-z0-9.\-]*",
+        r"codex",
+        r"mcp",
+        r"agents?sdk",
+    ]
+    entities: set[str] = set()
+    for pattern in patterns:
+        entities.update(re.findall(pattern, text))
+    return entities
+
+
 def _normalized_link(link: str) -> str:
     clean = re.sub(r"#.*$", "", link.strip())
     clean = re.sub(r"\?.*$", "", clean)
@@ -426,8 +575,41 @@ def _domain(link: str) -> str:
     return urlparse(link).netloc.lower()
 
 
+def _builder_count(items: list[FeedItem]) -> int:
+    return sum(1 for item in items if effective_role(item) == "builder")
+
+
 def _creator_count(items: list[FeedItem]) -> int:
-    return sum(1 for item in items if item.source_type == "creator")
+    return _builder_count(items)
+
+
+def _region_bucket(item: FeedItem) -> str:
+    return "cn" if item.source_region.lower() in {"cn", "china"} else "global"
+
+
+def _region_count(items: list[FeedItem], bucket: str) -> int:
+    return sum(1 for item in items if _region_bucket(item) == bucket)
+
+
+def _company_keys(item: FeedItem) -> set[str]:
+    # Company concentration is about the item's primary subject. Full article
+    # bodies often mention every major lab and would create false company caps.
+    text = item.title.lower()
+    return {
+        company
+        for company, aliases in _COMPANY_PATTERNS.items()
+        if any(alias in text for alias in aliases)
+    }
+
+
+def _role_label(item: FeedItem) -> str:
+    return {
+        "builder": "Builder 一手来源",
+        "researcher": "研究者来源",
+        "official": "官方来源",
+        "specialist_media": "专业媒体来源",
+        "aggregator": "聚合来源",
+    }.get(effective_role(item), "信息来源")
 
 
 def _enforce_cn_us_balance(

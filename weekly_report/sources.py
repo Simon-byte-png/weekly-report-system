@@ -33,6 +33,9 @@ class SourceFetchStatus:
     recent_7d: int = 0
     recent_30d: int = 0
     health: float = 0.0
+    source_role: str = ""
+    taste_score: float = 0.0
+    pending: bool = False
 
 
 def load_sources(config_path: Path) -> tuple[list[FeedSource], dict]:
@@ -55,6 +58,15 @@ def load_sources(config_path: Path) -> tuple[list[FeedSource], dict]:
         source = _build_source(
             row,
             default_source_type="official",
+            default_entry_type="rss_atom",
+        )
+        if source is not None and source.enabled:
+            sources.append(source)
+
+    for row in source_cfg.get("research", []):
+        source = _build_source(
+            row,
+            default_source_type="research",
             default_entry_type="rss_atom",
         )
         if source is not None and source.enabled:
@@ -93,6 +105,12 @@ def _build_source(
     if not isinstance(manual_items, list):
         manual_items = []
 
+    defaults = _role_defaults(source_type)
+    source_role = str(row.get("role", row.get("source_role", defaults["role"]))).strip() or defaults["role"]
+    taste = row.get("taste", {})
+    if not isinstance(taste, dict):
+        taste = {}
+
     return FeedSource(
         name=name,
         entrypoint=entrypoint,
@@ -106,7 +124,33 @@ def _build_source(
         fallbacks=fallbacks,
         manual_items=manual_items,
         source_id=source_id,
+        source_role=source_role,
+        independence_group=str(row.get("independence_group", source_id)).strip() or source_id,
+        firsthand=_quality_value(taste.get("firsthand", defaults["firsthand"])),
+        expertise=_quality_value(taste.get("expertise", defaults["expertise"])),
+        signal_density=_quality_value(taste.get("signal_density", defaults["signal_density"])),
+        track_record=_quality_value(taste.get("track_record", defaults["track_record"])),
     )
+
+
+def _role_defaults(source_type: str) -> dict[str, float | str]:
+    if source_type == "creator":
+        return {"role": "builder", "firsthand": 0.9, "expertise": 0.85, "signal_density": 0.8, "track_record": 0.8}
+    if source_type == "official":
+        return {"role": "official", "firsthand": 1.0, "expertise": 0.9, "signal_density": 0.65, "track_record": 0.85}
+    if source_type == "research":
+        return {"role": "researcher", "firsthand": 0.75, "expertise": 0.95, "signal_density": 0.85, "track_record": 0.9}
+    return {"role": "specialist_media", "firsthand": 0.3, "expertise": 0.65, "signal_density": 0.6, "track_record": 0.7}
+
+
+def _quality_value(raw: object) -> float:
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 0.5
+    if value > 1:
+        value /= 100.0
+    return max(0.0, min(value, 1.0))
 
 
 def load_manual_items(raw_config: dict, tz: ZoneInfo) -> list[FeedItem]:
@@ -207,7 +251,10 @@ def _parse_sitemap(endpoint: str, source: FeedSource, tz: ZoneInfo) -> list[Feed
 
         # Keep article-like pages for sitemap sources.
         path = urlparse(loc).path.lower()
-        if not any(key in path for key in ("/article", "/articles", "/insights", "/blog", "/post")):
+        if not any(
+            key in path
+            for key in ("/article", "/articles", "/insights", "/blog", "/post", "/news", "/research", "/engineering")
+        ):
             continue
 
         pub = (node.findtext(last_tag) or "").strip()
@@ -286,6 +333,9 @@ def _manual_item_to_feed_item(
         source_region=str(row.get("region", source_region)).strip() or source_region,
         source_priority=int(row.get("priority", source_priority) or source_priority),
         source_id=str(row.get("source_id", source_id)).strip() or source_id,
+        source_role=str(row.get("role", row.get("source_role", ""))).strip(),
+        independence_group=str(row.get("independence_group", source_id)).strip() or source_id,
+        source_taste_score=float(row.get("taste_score", 50.0) or 50.0),
     )
 
 
@@ -397,6 +447,9 @@ def _apply_source_meta(items: list[FeedItem], source: FeedSource) -> list[FeedIt
         item.source_region = source.region
         item.source_priority = source.priority
         item.source_id = source.source_id
+        item.source_role = source.source_role
+        item.independence_group = source.independence_group
+        item.source_taste_score = source.taste_score
     return items
 
 
@@ -435,6 +488,9 @@ def _build_status(
         recent_7d=recent_7d,
         recent_30d=recent_30d,
         health=health,
+        source_role=source.source_role,
+        taste_score=source.taste_score,
+        pending=source.pending,
     )
 
 
