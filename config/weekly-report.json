@@ -1,261 +1,388 @@
 {
+  "source_policy": {
+    "selection_order": [
+      "builder",
+      "official",
+      "researcher",
+      "specialist_media",
+      "aggregator"
+    ],
+    "principles": [
+      "优先选择持续做产品、写代码、做研究并公开复盘的人",
+      "国内与海外独立建池，主条不能被单一地区垄断",
+      "媒体只负责发现线索，事实结论回到一手原文",
+      "同一事件按独立主体计数，转载和镜像不算多方验证",
+      "单个 Builder 的观点可以保留，但必须明确标为一手观点"
+    ]
+  },
   "sources": {
     "creators": [
       {
         "name": "歸藏",
         "source_id": "guizang",
         "region": "cn",
+        "role": "builder",
         "entry_type": "sitemap",
         "entrypoint": "https://www.guizang.ai/sitemap.xml",
         "priority": 100,
         "enabled": true,
-        "fallback": [
-          "https://www.guizang.ai/articles"
-        ]
+        "fallback": ["https://www.guizang.ai/articles"],
+        "taste": {"firsthand": 1.0, "expertise": 0.9, "signal_density": 0.95, "track_record": 0.9}
       },
       {
         "name": "卡兹克",
         "source_id": "khazix",
         "region": "cn",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://nitter.net/Khazix0918/rss",
+        "role": "builder",
+        "independence_group": "khazix",
+        "entry_type": "manual_source",
+        "entrypoint": "manual://khazix",
         "priority": 98,
         "enabled": true,
-        "fallback": [
-          "https://nitter.poast.org/Khazix0918/rss",
-          "https://nitter.privacydev.net/Khazix0918/rss"
-        ]
+        "pending": true,
+        "manual_items": [],
+        "taste": {"firsthand": 1.0, "expertise": 0.9, "signal_density": 0.95, "track_record": 0.9}
       },
       {
         "name": "花叔",
         "source_id": "huashu",
         "region": "cn",
+        "role": "builder",
         "entry_type": "sitemap",
         "entrypoint": "https://www.huasheng.ai/sitemap.xml",
         "priority": 96,
         "enabled": true,
-        "fallback": [
-          "https://www.huasheng.ai/insights/"
-        ]
+        "fallback": ["https://www.huasheng.ai/insights/"],
+        "taste": {"firsthand": 1.0, "expertise": 0.9, "signal_density": 0.9, "track_record": 0.88}
       },
       {
         "name": "赛博禅心",
-        "source_id": "cyber-zen-pending",
+        "source_id": "cyber-zen",
         "region": "cn",
+        "role": "builder",
         "entry_type": "manual_source",
         "entrypoint": "manual://cyber-zen",
-        "priority": 95,
+        "priority": 94,
         "enabled": true,
         "pending": true,
-        "manual_items": []
+        "manual_items": [],
+        "taste": {"firsthand": 1.0, "expertise": 0.9, "signal_density": 0.9, "track_record": 0.85}
       },
       {
-        "name": "晚点 LatePost",
-        "source_id": "latepost",
+        "name": "宝玉",
+        "source_id": "baoyu",
         "region": "cn",
+        "role": "builder",
         "entry_type": "rss_atom",
-        "entrypoint": "https://podcast.latepost.com/rss.xml",
-        "priority": 85,
-        "enabled": true
+        "entrypoint": "https://www.baoyu.ai/feed.xml",
+        "priority": 94,
+        "enabled": true,
+        "taste": {"firsthand": 0.95, "expertise": 0.9, "signal_density": 0.92, "track_record": 0.9}
       },
       {
-        "name": "36Kr AI观察",
-        "source_id": "36kr",
-        "region": "cn",
+        "name": "Simon Willison",
+        "source_id": "simon-willison",
+        "region": "global",
+        "role": "builder",
         "entry_type": "rss_atom",
-        "entrypoint": "https://www.36kr.com/feed",
-        "priority": 80,
-        "enabled": true
+        "entrypoint": "https://simonwillison.net/tags/llms.atom",
+        "priority": 98,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.98, "signal_density": 0.95, "track_record": 0.98}
       },
       {
-        "name": "InfoQ China",
-        "source_id": "infoq-cn",
-        "region": "cn",
+        "name": "Latent Space",
+        "source_id": "latent-space",
+        "region": "global",
+        "role": "specialist_media",
         "entry_type": "rss_atom",
-        "entrypoint": "https://www.infoq.cn/feed.xml",
-        "priority": 78,
-        "enabled": true
-      },
-      {
-        "name": "IT之家",
-        "source_id": "ithome",
-        "region": "cn",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://www.ithome.com/rss/",
+        "entrypoint": "https://www.latent.space/feed",
         "priority": 72,
-        "enabled": true
+        "enabled": true,
+        "taste": {"firsthand": 0.45, "expertise": 0.92, "signal_density": 0.86, "track_record": 0.92}
       },
+      {
+        "name": "Eugene Yan",
+        "source_id": "eugene-yan",
+        "region": "global",
+        "role": "builder",
+        "entry_type": "rss_atom",
+        "entrypoint": "https://eugeneyan.com/rss/",
+        "priority": 93,
+        "enabled": true,
+        "taste": {"firsthand": 0.98, "expertise": 0.96, "signal_density": 0.88, "track_record": 0.95}
+      },
+      {
+        "name": "Chip Huyen",
+        "source_id": "chip-huyen",
+        "region": "global",
+        "role": "builder",
+        "entry_type": "rss_atom",
+        "entrypoint": "https://huyenchip.com/feed.xml",
+        "priority": 93,
+        "enabled": true,
+        "taste": {"firsthand": 0.95, "expertise": 0.98, "signal_density": 0.88, "track_record": 0.96}
+      },
+      {
+        "name": "Hamel Husain",
+        "source_id": "hamel-husain",
+        "region": "global",
+        "role": "builder",
+        "entry_type": "rss_atom",
+        "entrypoint": "https://parlance-labs.com/blog/index.xml",
+        "priority": 92,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.96, "signal_density": 0.9, "track_record": 0.9}
+      }
+    ],
+    "research": [
+      {
+        "name": "Interconnects",
+        "source_id": "interconnects",
+        "region": "global",
+        "role": "researcher",
+        "entrypoint": "https://www.interconnects.ai/feed",
+        "priority": 92,
+        "enabled": true,
+        "taste": {"firsthand": 0.82, "expertise": 0.98, "signal_density": 0.92, "track_record": 0.95}
+      },
+      {
+        "name": "Sebastian Raschka",
+        "source_id": "raschka",
+        "region": "global",
+        "role": "researcher",
+        "entrypoint": "https://magazine.sebastianraschka.com/feed",
+        "priority": 91,
+        "enabled": true,
+        "taste": {"firsthand": 0.88, "expertise": 1.0, "signal_density": 0.86, "track_record": 0.98}
+      },
+      {
+        "name": "Lilian Weng",
+        "source_id": "lilian-weng",
+        "region": "global",
+        "role": "researcher",
+        "entrypoint": "https://lilianweng.github.io/index.xml",
+        "priority": 91,
+        "enabled": true,
+        "taste": {"firsthand": 0.82, "expertise": 1.0, "signal_density": 0.86, "track_record": 0.98}
+      },
+      {
+        "name": "Import AI",
+        "source_id": "import-ai",
+        "region": "global",
+        "role": "researcher",
+        "entrypoint": "https://importai.substack.com/feed",
+        "priority": 88,
+        "enabled": true,
+        "taste": {"firsthand": 0.65, "expertise": 0.96, "signal_density": 0.9, "track_record": 0.96}
+      },
+      {
+        "name": "Semianalysis",
+        "source_id": "semianalysis",
+        "region": "global",
+        "role": "researcher",
+        "entrypoint": "https://semianalysis.com/feed/",
+        "priority": 88,
+        "enabled": true,
+        "taste": {"firsthand": 0.72, "expertise": 0.98, "signal_density": 0.9, "track_record": 0.9}
+      },
+      {
+        "name": "AI Snake Oil",
+        "source_id": "ai-snake-oil",
+        "region": "global",
+        "role": "researcher",
+        "entrypoint": "https://www.aisnakeoil.com/feed",
+        "priority": 84,
+        "enabled": true,
+        "taste": {"firsthand": 0.62, "expertise": 0.95, "signal_density": 0.84, "track_record": 0.9}
+      }
+    ],
+    "official": [
       {
         "name": "Qwen Team Blog",
         "source_id": "qwen-team",
         "region": "cn",
-        "entry_type": "rss_atom",
+        "role": "official",
         "entrypoint": "https://qwenlm.github.io/blog/index.xml",
-        "priority": 86,
-        "enabled": true
+        "priority": 90,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.96, "signal_density": 0.82, "track_record": 0.9}
       },
       {
         "name": "DeepSeek Team",
         "source_id": "deepseek-team",
         "region": "cn",
-        "entry_type": "rss_atom",
+        "role": "official",
         "entrypoint": "https://github.com/deepseek-ai/DeepSeek-V3/releases.atom",
-        "priority": 84,
-        "enabled": true
-      },
-
-      {
-        "name": "Simon Willison",
-        "source_id": "simon-willison",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://simonwillison.net/atom/everything/",
-        "priority": 92,
-        "enabled": true
-      },
-      {
-        "name": "Latent Space",
-        "source_id": "latent-space",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://www.latent.space/feed",
         "priority": 90,
-        "enabled": true
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.98, "signal_density": 0.78, "track_record": 0.9}
       },
-      {
-        "name": "Interconnects",
-        "source_id": "interconnects",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://www.interconnects.ai/feed",
-        "priority": 88,
-        "enabled": true
-      },
-      {
-        "name": "Import AI",
-        "source_id": "import-ai",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://importai.substack.com/feed",
-        "priority": 88,
-        "enabled": true
-      },
-      {
-        "name": "Ben's Bites",
-        "source_id": "bens-bites",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://www.bensbites.com/feed",
-        "priority": 85,
-        "enabled": true
-      },
-      {
-        "name": "Sebastian Raschka",
-        "source_id": "raschka",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://magazine.sebastianraschka.com/feed",
-        "priority": 86,
-        "enabled": true
-      },
-      {
-        "name": "The Sequence",
-        "source_id": "the-sequence",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://thesequence.substack.com/feed",
-        "priority": 83,
-        "enabled": true
-      },
-      {
-        "name": "AI Snake Oil",
-        "source_id": "ai-snake-oil",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://www.aisnakeoil.com/feed",
-        "priority": 82,
-        "enabled": true
-      },
-      {
-        "name": "Understanding AI",
-        "source_id": "understanding-ai",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://www.understandingai.org/feed",
-        "priority": 82,
-        "enabled": true
-      },
-      {
-        "name": "Semianalysis",
-        "source_id": "semianalysis",
-        "region": "us",
-        "entry_type": "rss_atom",
-        "entrypoint": "https://semianalysis.com/feed/",
-        "priority": 86,
-        "enabled": true
-      }
-    ],
-    "official": [
       {
         "name": "OpenAI News",
+        "source_id": "openai-news",
+        "region": "global",
+        "role": "official",
         "entrypoint": "https://openai.com/news/rss.xml",
-        "region": "us",
-        "priority": 50,
-        "enabled": true
-      },
-      {
-        "name": "Google Blog",
-        "entrypoint": "https://blog.google/rss/",
-        "region": "us",
-        "priority": 48,
-        "enabled": true
+        "priority": 88,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.98, "signal_density": 0.78, "track_record": 0.92}
       },
       {
         "name": "Anthropic News",
-        "entry_type": "manual_source",
-        "entrypoint": "manual://anthropic",
-        "region": "us",
-        "priority": 48,
+        "source_id": "anthropic-news",
+        "region": "global",
+        "role": "official",
+        "entry_type": "sitemap",
+        "entrypoint": "https://www.anthropic.com/sitemap.xml",
+        "priority": 88,
         "enabled": true,
-        "manual_items": [
-          {
-            "title": "Claude Opus 4.7",
-            "date": "2026-04-16T09:00:00+08:00",
-            "link": "https://www.anthropic.com/news/claude-opus-4-7",
-            "summary": "Anthropic 发布 Claude Opus 4.7。"
-          }
-        ]
+        "taste": {"firsthand": 1.0, "expertise": 0.98, "signal_density": 0.76, "track_record": 0.92}
+      },
+      {
+        "name": "Google DeepMind",
+        "source_id": "google-deepmind",
+        "region": "global",
+        "role": "official",
+        "entrypoint": "https://deepmind.google/blog/rss.xml",
+        "priority": 88,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 1.0, "signal_density": 0.76, "track_record": 0.96}
+      },
+      {
+        "name": "GitHub Changelog",
+        "source_id": "github-changelog",
+        "region": "global",
+        "role": "official",
+        "entrypoint": "https://github.blog/changelog/feed/",
+        "priority": 84,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.9, "signal_density": 0.78, "track_record": 0.95}
+      },
+      {
+        "name": "Vercel Changelog",
+        "source_id": "vercel-changelog",
+        "region": "global",
+        "role": "official",
+        "entrypoint": "https://vercel.com/atom",
+        "priority": 84,
+        "enabled": true,
+        "taste": {"firsthand": 1.0, "expertise": 0.9, "signal_density": 0.8, "track_record": 0.93}
       }
     ],
     "trend": [
       {
+        "name": "晚点 LatePost",
+        "source_id": "latepost",
+        "region": "cn",
+        "role": "specialist_media",
+        "entrypoint": "https://podcast.latepost.com/rss.xml",
+        "priority": 70,
+        "enabled": true,
+        "taste": {"firsthand": 0.45, "expertise": 0.86, "signal_density": 0.78, "track_record": 0.9}
+      },
+      {
+        "name": "InfoQ China",
+        "source_id": "infoq-cn",
+        "region": "cn",
+        "role": "specialist_media",
+        "entrypoint": "https://www.infoq.cn/feed.xml",
+        "priority": 68,
+        "enabled": true,
+        "taste": {"firsthand": 0.35, "expertise": 0.82, "signal_density": 0.72, "track_record": 0.86}
+      },
+      {
+        "name": "36Kr AI观察",
+        "source_id": "36kr",
+        "region": "cn",
+        "role": "specialist_media",
+        "entrypoint": "https://www.36kr.com/feed",
+        "priority": 60,
+        "enabled": true,
+        "taste": {"firsthand": 0.3, "expertise": 0.7, "signal_density": 0.65, "track_record": 0.78}
+      },
+      {
+        "name": "IT之家",
+        "source_id": "ithome",
+        "region": "cn",
+        "role": "aggregator",
+        "entrypoint": "https://www.ithome.com/rss/",
+        "priority": 52,
+        "enabled": true,
+        "taste": {"firsthand": 0.18, "expertise": 0.58, "signal_density": 0.5, "track_record": 0.72}
+      },
+      {
+        "name": "The Sequence",
+        "source_id": "the-sequence",
+        "region": "global",
+        "role": "specialist_media",
+        "entrypoint": "https://thesequence.substack.com/feed",
+        "priority": 66,
+        "enabled": true,
+        "taste": {"firsthand": 0.35, "expertise": 0.82, "signal_density": 0.76, "track_record": 0.84}
+      },
+      {
+        "name": "Understanding AI",
+        "source_id": "understanding-ai",
+        "region": "global",
+        "role": "specialist_media",
+        "entrypoint": "https://www.understandingai.org/feed",
+        "priority": 65,
+        "enabled": true,
+        "taste": {"firsthand": 0.4, "expertise": 0.86, "signal_density": 0.74, "track_record": 0.88}
+      },
+      {
+        "name": "Ben's Bites",
+        "source_id": "bens-bites",
+        "region": "global",
+        "role": "aggregator",
+        "entrypoint": "https://www.bensbites.com/feed",
+        "priority": 54,
+        "enabled": true,
+        "taste": {"firsthand": 0.18, "expertise": 0.62, "signal_density": 0.64, "track_record": 0.78}
+      },
+      {
         "name": "TechCrunch AI",
+        "source_id": "techcrunch-ai",
+        "region": "global",
+        "role": "specialist_media",
         "entrypoint": "https://techcrunch.com/category/artificial-intelligence/feed/",
-        "region": "us",
-        "priority": 40,
-        "enabled": true
+        "priority": 58,
+        "enabled": true,
+        "taste": {"firsthand": 0.3, "expertise": 0.7, "signal_density": 0.66, "track_record": 0.82}
       }
     ]
   },
   "manual_items": [],
   "render": {
-    "template": "ai_product_research_club_v1",
+    "template": "ai_product_research_club_v2",
     "title_prefix": "AI产品研习社周报",
     "language": "zh-CN",
-    "show_source": false,
+    "show_source": true,
+    "show_evidence": true,
     "editorial_mode": "viewpoint",
     "max_headline_chars": 32,
     "max_body_chars": 180,
     "prevent_verbatim_chars": 30
   },
   "rules": {
+    "fetch_workers": 8,
     "require_official_for_main": false,
     "main_items": 6,
     "quick_items": 8,
-    "main_from_creators_min_ratio": 0.6,
+    "main_from_creators_min_ratio": 0.67,
     "max_items_per_topic": 1,
     "max_items_per_domain": 2,
+    "max_items_per_company": 2,
     "source_health_threshold": 0.3,
-    "require_region_balance": true
+    "require_region_balance": true,
+    "min_cn_main_ratio": 0.33,
+    "min_global_main_ratio": 0.33,
+    "min_independent_sources": 2,
+    "allow_firsthand_builder": true,
+    "minimum_builder_taste_score": 78,
+    "require_title_signal_for_single_builder": true,
+    "allow_official_only": false,
+    "allow_unverified_fallback": false
   }
 }

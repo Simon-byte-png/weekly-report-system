@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 产品周报"
+  short_description: "筛选国内外 Builder 信号、交叉核验并生成高质量周报"
+  default_prompt: "Use $weekly-report-system to audit global and Chinese AI sources and generate an evidence-backed weekly report."
